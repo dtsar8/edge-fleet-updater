@@ -1,0 +1,10 @@
+{
+  "schema_version": "1.0",
+  "correlation_id": null,
+  "device_id": "edge-sim-01",
+  "state": "Idle",
+  "reported_at": "2026-12-16T10:00:05Z",
+  "current_version": "1.4.0",
+  "target_version": null,
+  "detail": "online, no operation"
+}

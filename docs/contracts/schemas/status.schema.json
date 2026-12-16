@@ -1,0 +1,63 @@
+{
+  "$id": "https://example.internal/contracts/fleet/v1/status.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Device Status",
+  "description": "Non-terminal progress on fleet/v1/{device_id}/status",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "correlation_id", "device_id", "state", "reported_at"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "Minor version is additive when increased"
+    },
+    "correlation_id": {
+      "anyOf": [
+        {"type": "string", "format": "uuid"},
+        {"type": "null"}
+      ],
+      "description": "Correlation ID (may be null for LWT birth status)"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+      "description": "Edge device identifier"
+    },
+    "state": {
+      "type": "string",
+      "enum": ["Idle", "Accepted", "Downloading", "Installing", "Verifying", "Done", "Failed", "RolledBack", "Rejected", "Offline"],
+      "description": "Current device state. Idle is device-published (retained birth message on connect, correlation_id=null) when no durable operation is in flight. Offline only ever comes from broker LWT, never published by device itself. See ADR-0001 (Idle amendment)."
+    },
+    "reported_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when status was reported"
+    },
+    "progress_percent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Download/install progress percentage"
+    },
+    "current_version": {
+      "anyOf": [
+        {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-.].*)?$"},
+        {"type": "null"}
+      ],
+      "description": "Current package version or null"
+    },
+    "target_version": {
+      "anyOf": [
+        {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-.].*)?$"},
+        {"type": "null"}
+      ],
+      "description": "Target package version or null"
+    },
+    "detail": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "Human-readable detail, must not contain secrets/PII"
+    }
+  }
+}

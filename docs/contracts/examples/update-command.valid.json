@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "correlation_id": "123e4567-e89b-12d3-a456-426614174000",
+  "device_id": "edge-sim-01",
+  "command": "update",
+  "issued_at": "2026-12-16T10:00:00Z",
+  "target": {
+    "package": "edge-baseline",
+    "version": "1.4.0",
+    "architecture": "all",
+    "source": {
+      "type": "apt",
+      "repository_url": "https://apt.example.internal/pool"
+    },
+    "deadline_at": "2026-12-20T00:00:00Z",
+    "constraints": {
+      "allow_reboot": true,
+      "max_download_bytes": 1073741824
+    }
+  }
+}

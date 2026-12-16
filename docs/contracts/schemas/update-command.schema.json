@@ -1,0 +1,106 @@
+{
+  "$id": "https://example.internal/contracts/fleet/v1/update-command.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Update Command",
+  "description": "MQTT payload on fleet/v1/{device_id}/cmd/update",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "correlation_id", "device_id", "command", "issued_at", "target"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "Minor version is additive when increased"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Correlation ID for command tracking"
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+      "description": "Edge device identifier"
+    },
+    "command": {
+      "const": "update"
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp when the command was issued"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package", "version", "architecture", "source"],
+      "properties": {
+        "package": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9+.-]*$",
+          "description": "Package identifier"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-.].*)?$",
+          "description": "Package version"
+        },
+        "architecture": {
+          "type": "string",
+          "enum": ["all", "amd64", "arm64"]
+        },
+        "source": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": {
+              "enum": ["apt", "offline_bundle"]
+            },
+            "repository_url": {
+              "type": "string",
+              "format": "uri",
+              "description": "APT repository URL"
+            },
+            "bundle_sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "SHA256 hash of the offline bundle"
+            }
+          },
+          "if": {
+            "properties": {
+              "type": {
+                "const": "offline_bundle"
+              }
+            }
+          },
+          "then": {
+            "required": ["bundle_sha256"]
+          },
+          "else": {
+            "required": ["repository_url"]
+          }
+        },
+        "deadline_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Device must reject with DEADLINE_EXCEEDED after this time"
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow_reboot": {
+              "type": "boolean"
+            },
+            "max_download_bytes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}
