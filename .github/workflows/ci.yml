@@ -40,6 +40,8 @@ jobs:
         run: make test-rollback
       - name: Staged fleet rollout (10 devices, canary/wave/full, error-threshold stop)
         run: make test-fleet-rollout
+      - name: Fleet status monitor (snapshot, wait_devices, rollout capture)
+        run: make test-fleet-status
 
   signed-repo:
     name: signed APT repo + offline delivery (network none)
