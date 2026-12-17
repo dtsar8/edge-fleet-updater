@@ -1,0 +1,44 @@
+[Unit]
+Description=Edge Fleet Updater device agent (MQTT command handler, simulated executor at this stage)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -m agent.main
+WorkingDirectory=/usr/lib/edge-fleet-updater
+Environment=PYTHONPATH=/usr/lib/edge-fleet-updater
+EnvironmentFile=-/etc/edge-fleet-updater/agent.conf
+StateDirectory=edge-fleet-updater
+DynamicUser=yes
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=30s
+
+# Deliberate exception to the edge-device-baseline housekeeping hardening:
+# this agent must reach the MQTT broker (outbound TCP). It therefore omits
+# PrivateNetwork=yes and IPAddressDeny=any and allows AF_INET/AF_INET6.
+# All other sandboxing mirrors units/edge-housekeeping.service in
+# edge-device-baseline. The real install executor (stage 2.4) will need a
+# separate privilege model; this stage 2.3 unit runs the SIMULATED executor.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+LockPersonality=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# Empty: the simulated agent does not need capabilities (dpkg-query needs no caps).
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ProtectHostname=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RemoveIPC=yes
+
+[Install]
+WantedBy=multi-user.target

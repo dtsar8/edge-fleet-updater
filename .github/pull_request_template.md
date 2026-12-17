@@ -3,6 +3,8 @@
 ## How it was tested
 
 - [ ] `make test-contracts` (JSON Schema validation of contract examples)
+- [ ] `make test-agent` (device-agent core tests)
+- [ ] `make test-agent-mqtt` (real-broker MQTT smoke test)
 
 ## Clean-room check
 

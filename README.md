@@ -36,11 +36,29 @@ offline bundle installing under `--network none` (no network at all). See
 `docs/adr/0003-signed-repo-and-offline-delivery.md` for the trust-chain
 design and the key rotation/revocation procedure.
 
-Planned stages: device agent (2.3), operator CLI & fleet view (2.4+).
+Stage 2.3 (done): the device agent — a systemd service (`units/edge-fleet-agent.service`,
+`agent/`) that subscribes to its `cmd/update` topic, validates commands against the
+JSON Schemas, runs prechecks (deadline, production/maintenance flag, free disk space,
+already-on-target, single-flight), executes the update state machine with
+`correlation_id` idempotency (duplicate deliveries never re-run an update), and
+persists its operation state atomically so that after a reboot mid-update it
+reconciles and reports the correct terminal state for the original operation.
+Honest scope note: at this stage the executor is **simulated** — the
+download/install/verify phases do not yet perform a real apt install (that, plus
+real rollback, is stage 2.4); failure/crash injection via environment variables
+exists precisely so the failure paths can be tested end to end. Verified by 16
+core unit tests (`make test-agent`: happy path, duplicates, invalid schema, no disk
+space, deadline, production flag, single-flight, crash + reboot reconcile,
+verify-failure rollback) and a real-broker MQTT smoke test (`make test-agent-mqtt`:
+birth `Idle` → `Accepted..Done` → succeeded result, retained `Done` status).
+
+Planned stages: real install + health-check/rollback (2.4), operator CLI & fleet view (2.5).
 
 ## Quick start (no hardware)
 
     make test-contracts     # validate contract examples against the JSON Schemas (needs python3-jsonschema)
+    make test-agent         # device-agent core unit tests (dockerized python)
+    make test-agent-mqtt    # real-broker MQTT smoke test (throwaway Mosquitto)
     make lint                # shellcheck every script (dockerized)
     make gitleaks            # scan for committed secrets (dockerized)
     make repo                # build the signed demo APT repo (fresh ephemeral GPG key)
@@ -58,6 +76,9 @@ Requirements: Docker. For `make test-contracts`: `python3` with the
 | `docs/contracts/` | MQTT contract: JSON Schemas (`schemas/`), examples (`examples/`), state machine |
 | `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy, signed repo/offline delivery) |
 | `tools/` | Contract validation tooling |
+| `agent/` | Device agent: core state machine (`core.py`), MQTT transport (`mqtt_transport.py`), entry point (`main.py`) |
+| `units/` | systemd unit for the device agent |
+| `config/` | Example agent configuration (`edge-fleet-agent.conf`, installed as `/etc/edge-fleet-updater/agent.conf`) |
 | `repo/` | `reprepro` configuration template for the signed demo APT repo |
 | `demo-package/` | Minimal demo `.deb` source used to exercise the signed repo (not a real deliverable) |
 | `scripts/` | Repo-build and offline-bundle scripts (`build-signed-repo.sh`, `make-offline-bundle.sh`) |

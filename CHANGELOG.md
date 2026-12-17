@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Stage 2.3: device agent (`agent/core.py`, `agent/mqtt_transport.py`, `agent/main.py`,
+  `units/edge-fleet-agent.service`, `config/edge-fleet-agent.conf`) — MQTT subscription
+  to `fleet/v1/{device_id}/cmd/update` (QoS 1, persistent session), JSON-Schema validation
+  of commands, prechecks (deadline, production flag, free disk, already-on-target,
+  single-flight), the full update state machine with `correlation_id` idempotency
+  (duplicates never re-run an update), and atomic persisted state so a reboot
+  mid-update reconciles to the correct terminal state on restart. Executor is
+  simulated at this stage (no real apt install yet; real install + rollback is
+  stage 2.4) with env-based failure/crash injection for tests. 16 core unit tests
+  (`make test-agent`) and a real-broker MQTT smoke test (`make test-agent-mqtt`,
+  throwaway Mosquitto: birth `Idle` → `Accepted..Done` → succeeded result, retained
+  `Done` delivered to a fresh subscriber) added, both wired into CI.
 - Stage 2.2: signed APT repository + offline delivery — `scripts/build-signed-repo.sh`
   builds a `reprepro`-managed repo (`GPG`-signed `Release`/`InRelease`, fresh ephemeral
   test-only key generated per run, never committed) from a minimal demo `.deb`

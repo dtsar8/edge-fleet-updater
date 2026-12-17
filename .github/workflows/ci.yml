@@ -27,8 +27,18 @@ jobs:
       - name: Gitleaks (no private keys committed)
         run: make gitleaks
 
+  device-agent:
+    name: device agent core tests + MQTT smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Agent core unit tests (incl. main wiring regression test)
+        run: make test-agent
+      - name: MQTT integration smoke (throwaway Mosquitto broker)
+        run: make test-agent-mqtt
+
   signed-repo:
-    name: signed APT repo + offline bundle (network none)
+    name: signed APT repo + offline delivery (network none)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

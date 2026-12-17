@@ -1,11 +1,23 @@
 IMAGE_REPO_TEST := edge-fleet-updater:repo-test
 
-.PHONY: test-contracts lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
+.PHONY: test-contracts test-agent test-agent-mqtt lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
 
 ## Validate docs/contracts examples against the JSON Schemas
 ## (needs: python3 + jsonschema — Debian/Ubuntu: apt install python3-jsonschema)
 test-contracts:
 	python3 tools/validate_contracts.py
+
+## Device-agent core unit tests (duplicate command, invalid schema, no disk
+## space, deadline, single-flight, crash + reboot reconcile, rollback).
+## Runs in a throwaway python container; jsonschema is pip-installed there.
+test-agent:
+	docker run --rm -v "$(CURDIR):/repo" -w /repo python:3.12-slim bash -c "pip install -q jsonschema paho-mqtt && python3 -m unittest discover -s tests -p 'test_*.py' -v"
+
+## Real-broker MQTT smoke: throwaway Mosquitto + in-process agent transport
+## (birth Idle -> command -> Accepted..Done -> succeeded result, retained
+## Done status). Broker and network are always cleaned up afterwards.
+test-agent-mqtt:
+	bash scripts/test-agent-mqtt.sh
 
 ## Shellcheck every script (dockerized, no local install needed)
 lint:
