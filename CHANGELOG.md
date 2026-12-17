@@ -7,6 +7,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Stage 2.5: fleet simulator + staged rollout CLI (`fleet/simulator.py`,
+  `fleet/rollout.py`). `FleetSimulator` spins up N in-process virtual devices
+  sharing one Mosquitto broker; `RolloutController` publishes update commands in
+  waves (configurable fractions, min 1 device each), collects results with per-wave
+  timeout, and stops the next wave when `(Failed + RolledBack + Timeout) / wave_size
+  > error_threshold`. Full `RolloutReport` with per-device outcome, error_code,
+  correlation_id, and ASCII table print. Bugs found during integration and fixed
+  before commit: paho reconnect must be disabled before simulator `stop()` so daemon
+  threads don't contaminate the next test's broker; rollout controller must wait for
+  SUBACK before publishing commands (race otherwise). Tests: happy path (10 devices
+  all DONE), error-threshold stop (first device rolled_back → wave 0 error rate
+  100% > 30% → next waves skipped), wave-split unit test. Runs in 3s. ADR-0005.
 - Stage 2.4: real apt executor + rollback (`agent/real_executor.py`,
   `EDGE_FLEET_EXECUTOR=apt`, simulated executor remains the default) — real
   `apt-get update/install`, post-install verification (`dpkg-query` version +

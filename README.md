@@ -52,6 +52,17 @@ space, deadline, production flag, single-flight, crash + reboot reconcile,
 verify-failure rollback) and a real-broker MQTT smoke test (`make test-agent-mqtt`:
 birth `Idle` → `Accepted..Done` → succeeded result, retained `Done` status).
 
+Stage 2.5 (done): fleet simulator (`fleet/simulator.py`) + staged rollout CLI
+(`fleet/rollout.py`, `python3 -m fleet.rollout --devices edge-sim-00..09 …`) — N
+in-process virtual devices sharing one Mosquitto broker; canary → wave → full
+rollout with configurable wave fractions and an automatic stop when the error
+rate (Failed + RolledBack + Timeout / wave size) exceeds a threshold; full
+per-device report (outcome, error_code, correlation_id). Two bugs found during
+integration testing and fixed before commit: `FleetSimulator._stop()` must disable
+paho reconnect before `disconnect()` so daemon threads don't contaminate the next
+test's broker; `RolloutController` must wait for SUBACK before publishing commands
+so no result is missed. See `docs/adr/0005-staged-rollout.md`.
+
 Stage 2.4 (done): a real apt executor (`agent/real_executor.py`, selected with
 `EDGE_FLEET_EXECUTOR=apt`; simulated remains the default) — real
 `apt-get update/install`, a post-install health check (`dpkg-query` version +
@@ -73,6 +84,7 @@ Planned stages: fleet simulator + staged rollout/operator CLI (2.5).
     make test-agent         # device-agent core unit tests (dockerized python)
     make test-agent-mqtt    # real-broker MQTT smoke test (throwaway Mosquitto)
     make test-rollback      # real apt install of broken 1.1.0 -> health-check fail -> rollback to 1.0.0
+    make test-fleet-rollout # 10-device in-process sim: canary -> wave -> full, stops on error threshold
     make lint                # shellcheck every script (dockerized)
     make gitleaks            # scan for committed secrets (dockerized)
     make repo                # build the signed demo APT repo (fresh ephemeral GPG key)

@@ -38,6 +38,8 @@ jobs:
         run: make test-agent-mqtt
       - name: Real-install rollback lifecycle (broken 1.1.0 -> rolled back to 1.0.0)
         run: make test-rollback
+      - name: Staged fleet rollout (10 devices, canary/wave/full, error-threshold stop)
+        run: make test-fleet-rollout
 
   signed-repo:
     name: signed APT repo + offline delivery (network none)
