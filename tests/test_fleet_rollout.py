@@ -36,8 +36,12 @@ except ImportError:
     FLEET_MODULES_PRESENT = False
 
 MOSQUITTO_PRESENT = shutil.which("mosquitto") is not None
-# Broker-dependent tests require both fleet modules and mosquitto binary.
-BROKER_TESTS_ENABLED = FLEET_MODULES_PRESENT and MOSQUITTO_PRESENT
+# Broker-dependent tests run when fleet modules are importable AND either:
+# - a mosquitto binary is available to start a local broker, OR
+# - EDGE_FLEET_MQTT_HOST is explicitly set (external broker provided, e.g. via
+#   the Docker network in scripts/test-fleet-rollout.sh; no binary needed).
+_EXTERNAL_BROKER = "EDGE_FLEET_MQTT_HOST" in os.environ
+BROKER_TESTS_ENABLED = FLEET_MODULES_PRESENT and (MOSQUITTO_PRESENT or _EXTERNAL_BROKER)
 
 
 # ---------------------------------------------------------------------------

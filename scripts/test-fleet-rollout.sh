@@ -52,7 +52,7 @@ if ! timeout --signal=TERM "$TEST_TIMEOUT" \
   docker run --rm --network "$NET" -v "$ROOT:/repo" -w /repo \
   -e EDGE_FLEET_MQTT_HOST=broker \
   -e EDGE_FLEET_MQTT_PORT=1884 \
-  python:3.12-slim bash -c "pip install -q jsonschema paho-mqtt && python3 -m unittest tests/test_fleet_rollout -v"; then
+  python:3.12-slim bash -c "pip install -q jsonschema paho-mqtt && python3 -m unittest tests.test_fleet_rollout -v"; then
   echo "test-fleet-rollout: tests failed or exceeded ${TEST_TIMEOUT}s" >&2
   exit 1
 fi
