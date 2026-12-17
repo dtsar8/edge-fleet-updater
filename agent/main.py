@@ -1,4 +1,4 @@
-"""Entry point for the edge fleet device agent (stage 2.3, simulated executor).
+"""Entry point for the edge fleet device agent (stage 2.4).
 
 Run from the repo root as:
     python3 -m agent.main
@@ -17,8 +17,15 @@ Environment variables (see config/edge-fleet-agent.conf for the shipped template
   EDGE_FLEET_STATE_PATH       agent state file (default: /var/lib/edge-fleet-updater/agent-state.json)
   EDGE_FLEET_PRODUCTION_FLAG  production flag path (default: /run/edge-fleet-updater/in-production)
   EDGE_FLEET_MIN_FREE_BYTES   precheck free-bytes floor (default: 52428800)
-  EDGE_FLEET_SIM_DELAY_S      simulated executor per-phase delay seconds (default: 0)
-  EDGE_FLEET_SIM_FAIL_AT      simulated failure phase: download|install|verify or empty
+  EDGE_FLEET_EXECUTOR         executor: simulated|apt (default: simulated).
+                              simulated = no real install (dev/test). apt = REAL apt install/rollback
+                              and requires provisioned apt source/key + privilege setup (see unit/docs).
+  EDGE_FLEET_HEALTH_CMD       optional shell command run after verify (and after rollback) in apt mode
+  EDGE_FLEET_HEALTH_TIMEOUT_S health command timeout seconds (default: 30)
+  EDGE_FLEET_REPO_KEY_PATH    path to repo signing public key (required for apt mode when repository_url is used)
+  EDGE_FLEET_BUNDLE_DIR       directory containing offline bundle + MANIFEST.sha256 (apt mode, offline_bundle source)
+  EDGE_FLEET_SIM_DELAY_S      simulated executor per-phase delay seconds (default: 0, simulated mode only)
+  EDGE_FLEET_SIM_FAIL_AT      simulated failure phase: download|install|verify or empty (simulated mode only)
 """
 
 from __future__ import annotations
@@ -30,6 +37,7 @@ from pathlib import Path
 
 from agent.core import AgentConfig, AgentCore, SimulatedExecutor
 from agent.mqtt_transport import MqttTransport
+from agent.real_executor import AptExecutor
 
 log = logging.getLogger("edge-fleet-agent")
 
@@ -92,18 +100,36 @@ def main() -> None:
     min_free_bytes = _int_env("EDGE_FLEET_MIN_FREE_BYTES", 52_428_800)
     sim_delay_s = _float_env("EDGE_FLEET_SIM_DELAY_S", 0.0)
     sim_fail_at = _optional_env("EDGE_FLEET_SIM_FAIL_AT")
+    executor_name = (_env("EDGE_FLEET_EXECUTOR", "simulated").strip() or "simulated").lower()
+    health_cmd = _optional_env("EDGE_FLEET_HEALTH_CMD")
+    health_timeout_s = _float_env("EDGE_FLEET_HEALTH_TIMEOUT_S", 30.0)
+    repo_key_path = _optional_env("EDGE_FLEET_REPO_KEY_PATH")
+    bundle_dir = _optional_env("EDGE_FLEET_BUNDLE_DIR")
+
+    if executor_name not in ("simulated", "apt"):
+        print(
+            f"error: EDGE_FLEET_EXECUTOR must be 'simulated' or 'apt', got {executor_name!r}",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
 
     production_flag_path = Path(production_flag_raw) if production_flag_raw else None
 
     log.info(
         "starting edge-fleet-agent device_id=%s mqtt_host=%s mqtt_port=%s state_path=%s "
-        "production_flag=%s min_free_bytes=%s sim_delay_s=%s sim_fail_at=%s",
+        "production_flag=%s min_free_bytes=%s executor=%s health_cmd=%s health_timeout_s=%s "
+        "repo_key_path=%s bundle_dir=%s sim_delay_s=%s sim_fail_at=%s",
         device_id,
         mqtt_host,
         mqtt_port,
         state_path,
         production_flag_path,
         min_free_bytes,
+        executor_name,
+        bool(health_cmd),
+        health_timeout_s,
+        repo_key_path,
+        bundle_dir,
         sim_delay_s,
         sim_fail_at,
     )
@@ -116,7 +142,16 @@ def main() -> None:
         production_flag_path=production_flag_path,
     )
 
-    executor = SimulatedExecutor(delay_s=sim_delay_s, fail_at=sim_fail_at or None)
+    if executor_name == "apt":
+        executor = AptExecutor(
+            health_command=health_cmd,
+            health_timeout_s=health_timeout_s,
+            repo_key_path=repo_key_path,
+            bundle_dir=bundle_dir,
+            apt_suites=_env("EDGE_FLEET_APT_SUITES", "bookworm").strip() or "bookworm",
+        )
+    else:
+        executor = SimulatedExecutor(delay_s=sim_delay_s, fail_at=sim_fail_at or None)
     transport = MqttTransport(
         host=mqtt_host,
         port=mqtt_port,

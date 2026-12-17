@@ -7,6 +7,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Stage 2.4: real apt executor + rollback (`agent/real_executor.py`,
+  `EDGE_FLEET_EXECUTOR=apt`, simulated executor remains the default) — real
+  `apt-get update/install`, post-install verification (`dpkg-query` version +
+  configurable health command with timeout), and automatic rollback to the
+  previous version (`--allow-downgrades`, health re-checked afterwards) with
+  `RolledBack`/`ROLLBACK_FAILED` outcomes per the contract. Narrowly-scoped
+  privilege model documented (sudo only for mutating apt/tee commands; the
+  production grant itself is deployment work, not shipped here). Proof:
+  `make test-rollback` installs healthy demo 1.0.0 from the signed repo,
+  updates to broken 1.1.0, fails verification, and rolls back — verified by
+  installed version + health marker, fully offline. See
+  `docs/adr/0004-real-executor-and-rollback.md` (incl. the discovery that
+  `reprepro` keeps only the newest version per distribution, hence one
+  distribution per version in the demo repo).
 - Stage 2.3: device agent (`agent/core.py`, `agent/mqtt_transport.py`, `agent/main.py`,
   `units/edge-fleet-agent.service`, `config/edge-fleet-agent.conf`) — MQTT subscription
   to `fleet/v1/{device_id}/cmd/update` (QoS 1, persistent session), JSON-Schema validation

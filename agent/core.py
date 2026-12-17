@@ -104,6 +104,7 @@ class SimulatedExecutor:
         self.fail_at = fail_at
         self.crash_at = crash_at
         self.calls = {"download": 0, "install": 0, "verify": 0}
+        self.rollback_calls = 0
 
     def download(self, cmd: dict) -> None:
         self.calls["download"] += 1
@@ -131,6 +132,13 @@ class SimulatedExecutor:
             raise CrashSimulation()
         if self.fail_at == "verify":
             raise PhaseError("verify", "VERIFY_FAILED", "verify failed")
+
+    def rollback(self, cmd, from_version):
+        self.rollback_calls += 1
+        if self.crash_at == "rollback":
+            raise CrashSimulation()
+        if self.fail_at == "rollback":
+            raise PhaseError("rollback", "ROLLBACK_FAILED", "simulated rollback failure")
 
 
 def _format_utc(dt: datetime) -> str:
@@ -609,6 +617,51 @@ class AgentCore:
         phases = ["download", "install", "verify"]
 
         for phase in phases:
+            # Deadline re-check before install: deadline_at is an absolute
+            # end-to-end bound (state machine: Downloading -> Rejected when
+            # it passes before install begins). A slow download must not
+            # install past the deadline just because receipt-time was fine.
+            if phase == "install":
+                deadline_at = target.get("deadline_at")
+                if deadline_at:
+                    try:
+                        deadline_dt = _parse_utc(deadline_at)
+                    except (ValueError, TypeError):
+                        deadline_dt = None
+                    if deadline_dt is not None and self.clock() > deadline_dt:
+                        result_dict = {
+                            "outcome": "rejected",
+                            "from_version": from_version,
+                            "to_version": target.get("version", from_version),
+                            "started_at": accepted_state["started_at"],
+                            "finished_at": _format_utc(self.clock()),
+                            "duration_s": 0.0,
+                            "error_code": "DEADLINE_EXCEEDED",
+                            "error_detail": "deadline passed before install",
+                        }
+                        self.state_store.save({
+                            "correlation_id": correlation_id,
+                            "state": "Rejected",
+                            "target": target,
+                            "from_version": from_version,
+                            "started_at": accepted_state["started_at"],
+                            "result": result_dict,
+                            "updated_at": _format_utc(self.clock()),
+                        })
+                        self._persist_and_publish_status(self.state_store.load())
+                        result_payload = self._build_result_payload(
+                            correlation_id=correlation_id, outcome="rejected",
+                            from_version=from_version,
+                            to_version=target.get("version", from_version),
+                            started_at=accepted_state["started_at"],
+                            finished_at=result_dict["finished_at"],
+                            error_code="DEADLINE_EXCEEDED",
+                            error_detail="deadline passed before install",
+                        )
+                        self._validate_against_result(result_payload)
+                        self.publisher.publish_result(result_payload)
+                        return
+
             # Persist+publish that phase state BEFORE calling executor
             phase_state = {
                 "correlation_id": correlation_id,
@@ -633,21 +686,50 @@ class AgentCore:
             except PhaseError as e:
                 # Terminal handling per phase
                 if phase == "download":
+                    # Download failure: nothing changed, no rollback attempted
                     terminal_state = "Failed"
                     outcome = "failed"
-                    error_code = "DOWNLOAD_FAILED"
-                elif phase == "install":
-                    terminal_state = "RolledBack"
-                    outcome = "rolled_back"
-                    error_code = "INSTALL_FAILED"
-                elif phase == "verify":
-                    terminal_state = "RolledBack"
-                    outcome = "rolled_back"
-                    error_code = "VERIFY_FAILED"
+                    error_code = e.error_code
+                    error_detail = e.detail
+                elif phase in ("install", "verify"):
+                    # Fresh install failed (nothing to restore) vs upgrade failure (rollback needed)
+                    if (from_version is None or from_version == "" or from_version == "0.0.0") and phase == "install":
+                        # Fresh install failed: nothing to restore, directly terminal Failed
+                        terminal_state = "Failed"
+                        outcome = "failed"
+                        error_code = e.error_code
+                        error_detail = e.detail
+                    else:
+                        # Attempt rollback: if executor has no callable rollback attr -> Failed + ROLLBACK_FAILED
+                        rollback_attr = getattr(self.executor, "rollback", None)
+                        if not callable(rollback_attr):
+                            terminal_state = "Failed"
+                            outcome = "failed"
+                            error_code = "ROLLBACK_FAILED"
+                            error_detail = "executor does not support rollback"
+                        else:
+                            # Call executor.rollback; CrashSimulation propagates uncaught
+                            try:
+                                rollback_attr(cmd, from_version)
+                                # Rollback succeeded -> RolledBack with original error code
+                                terminal_state = "RolledBack"
+                                outcome = "rolled_back"
+                                error_code = e.error_code
+                                error_detail = e.detail
+                            except PhaseError as rollback_e:
+                                # Rollback failed -> Failed + ROLLBACK_FAILED, detail combines both messages
+                                terminal_state = "Failed"
+                                outcome = "failed"
+                                error_code = "ROLLBACK_FAILED"
+                                error_detail = f"{e.detail}; {rollback_e.detail}"
+                            except CrashSimulation:
+                                # Propagate uncaught everywhere including from rollback
+                                raise
                 else:
                     terminal_state = "Failed"
                     outcome = "failed"
                     error_code = "UNKNOWN"
+                    error_detail = e.detail
 
                 # Cache result into terminal state dict, persist, then publish
                 result_dict = {
@@ -658,7 +740,7 @@ class AgentCore:
                     "finished_at": _format_utc(self.clock()),
                     "duration_s": 0.0,
                     "error_code": error_code,
-                    "error_detail": e.detail,
+                    "error_detail": error_detail,
                 }
                 terminal_state_dict = {
                     "correlation_id": correlation_id,
@@ -680,7 +762,7 @@ class AgentCore:
                     started_at=accepted_state["started_at"],
                     finished_at=result_dict["finished_at"],
                     error_code=error_code,
-                    error_detail=e.detail,
+                    error_detail=error_detail,
                 )
                 self._validate_against_result(result_payload)
                 self.publisher.publish_result(result_payload)
@@ -815,11 +897,28 @@ class AgentCore:
                 self._execute_done(correlation_id, stored.get("from_version"), stored)
             except PhaseError as e:
                 if e.phase == "verify":
-                    # RolledBack with VERIFY_FAILED
-                    self._execute_rolled_back_verify(correlation_id, stored)
+                    # Attempt rollback with the same outcome mapping:
+                    # RolledBack + VERIFY_FAILED on rollback success;
+                    # Failed + ROLLBACK_FAILED on rollback failure.
+                    rollback_attr = getattr(self.executor, "rollback", None)
+                    if callable(rollback_attr):
+                        try:
+                            rollback_attr(cmd, stored.get("from_version"))
+                            # Rollback succeeded -> RolledBack + VERIFY_FAILED
+                            self._execute_rolled_back_verify(correlation_id, stored, error_detail=e.detail)
+                        except PhaseError as rollback_e:
+                            # Rollback failed -> Failed + ROLLBACK_FAILED (both details preserved)
+                            self._execute_failed(
+                                correlation_id, "ROLLBACK_FAILED", stored,
+                                error_detail=f"{e.detail}; {rollback_e.detail}")
+                    else:
+                        # Executor does not support rollback -> Failed + ROLLBACK_FAILED
+                        self._execute_failed(
+                            correlation_id, "ROLLBACK_FAILED", stored,
+                            error_detail=f"{e.detail}; executor does not support rollback")
                 else:
                     # Shouldn't happen, treat as failed
-                    self._execute_failed(correlation_id, "UNKNOWN", stored)
+                    self._execute_failed(correlation_id, "UNKNOWN", stored, error_detail=e.detail)
             except CrashSimulation:
                 # Propagate; no terminal publish here — reconcile will re-run on next boot
                 raise
@@ -828,6 +927,7 @@ class AgentCore:
 
     def _execute_done(self, correlation_id: str, from_version: str, stored: dict) -> None:
         """Persist Done state, publish status Done, publish result succeeded."""
+        from_version = from_version or "0.0.0"
         target = stored.get("target", {})
         done_state = {
             "correlation_id": correlation_id,
@@ -859,24 +959,26 @@ class AgentCore:
         self._validate_against_result(result_payload)
         self.publisher.publish_result(result_payload)
 
-    def _execute_rolled_back_verify(self, correlation_id: str, stored: dict) -> None:
+    def _execute_rolled_back_verify(self, correlation_id: str, stored: dict,
+                                    error_detail: str = "verification failed") -> None:
         """Persist RolledBack state (from verify failure), publish status+result."""
         target = stored.get("target", {})
+        fv = stored.get("from_version") or "0.0.0"
         rolled_back_state = {
             "correlation_id": correlation_id,
             "state": "RolledBack",
             "target": target,
-            "from_version": stored.get("from_version"),
+            "from_version": fv,
             "started_at": stored.get("started_at"),
             "result": {
                 "outcome": "rolled_back",
-                "from_version": stored.get("from_version"),
-                "to_version": target.get("version", stored.get("from_version")),
+                "from_version": fv,
+                "to_version": target.get("version", fv),
                 "started_at": stored.get("started_at"),
                 "finished_at": _format_utc(self.clock()),
                 "duration_s": 0.0,
                 "error_code": "VERIFY_FAILED",
-                "error_detail": "verification failed",
+                "error_detail": error_detail,
             },
             "updated_at": _format_utc(self.clock()),
         }
@@ -889,29 +991,31 @@ class AgentCore:
             started_at=rolled_back_state["started_at"],
             finished_at=rolled_back_state["result"]["finished_at"],
             error_code="VERIFY_FAILED",
-            error_detail="verification failed",
+            error_detail=error_detail,
         )
         self._validate_against_result(result_payload)
         self.publisher.publish_result(result_payload)
 
-    def _execute_failed(self, correlation_id: str, error_code: str, stored: dict) -> None:
+    def _execute_failed(self, correlation_id: str, error_code: str, stored: dict,
+                        error_detail: str = "internal error") -> None:
         """Persist Failed state, publish status+result."""
         target = stored.get("target", {})
+        fv = stored.get("from_version") or "0.0.0"
         failed_state = {
             "correlation_id": correlation_id,
             "state": "Failed",
             "target": target,
-            "from_version": stored.get("from_version"),
+            "from_version": fv,
             "started_at": stored.get("started_at"),
             "result": {
                 "outcome": "failed",
-                "from_version": stored.get("from_version"),
-                "to_version": target.get("version", stored.get("from_version")),
+                "from_version": fv,
+                "to_version": target.get("version", fv),
                 "started_at": stored.get("started_at"),
                 "finished_at": _format_utc(self.clock()),
                 "duration_s": 0.0,
                 "error_code": error_code,
-                "error_detail": "internal error",
+                "error_detail": error_detail,
             },
             "updated_at": _format_utc(self.clock()),
         }
@@ -924,7 +1028,7 @@ class AgentCore:
             started_at=failed_state["started_at"],
             finished_at=failed_state["result"]["finished_at"],
             error_code=error_code,
-            error_detail="internal error",
+            error_detail=error_detail,
         )
         self._validate_against_result(result_payload)
         self.publisher.publish_result(result_payload)

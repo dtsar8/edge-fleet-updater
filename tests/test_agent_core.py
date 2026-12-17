@@ -389,6 +389,36 @@ class TestDeviceMismatch(AgentCoreTestCase):
         self.assertEqual(self.executor.calls, {"download": 0, "install": 0, "verify": 0})
 
 
+class TestDeadlineRecheck(AgentCoreTestCase):
+    def test_deadline_passing_during_download_rejects_before_install(self):
+        # deadline_at is an absolute end-to-end bound: if a slow download
+        # crosses it, install must never start (state machine:
+        # Downloading -> Rejected on deadline passed before install).
+        from datetime import datetime, timedelta, timezone
+
+        now = [datetime(2026, 12, 16, 10, 0, 0, tzinfo=timezone.utc)]
+
+        class SlowDownloadExecutor(SimulatedExecutor):
+            def download(self, cmd):
+                super().download(cmd)
+                now[0] = now[0] + timedelta(days=10)  # crosses 2026-12-20 deadline
+
+        executor = SlowDownloadExecutor(delay_s=0.0)
+        core = self.make_core(executor=executor, clock=lambda: now[0])
+        cmd = make_command()  # deadline_at 2026-12-20T00:00:00Z
+        core.handle_command(cmd)
+
+        self.assertEqual(len(self.publisher.results), 1)
+        result = self.publisher.results[0]
+        self.assertEqual(result["outcome"], "rejected")
+        self.assertEqual(result["error_code"], "DEADLINE_EXCEEDED")
+        self.assertEqual(executor.calls["install"], 0)
+        states = [s["state"] for s in self.publisher.statuses]
+        self.assertIn("Downloading", states)
+        self.assertEqual(states[-1], "Rejected")
+        self.assertNotIn("Installing", states)
+
+
 class TestRejectedIdempotency(AgentCoreTestCase):
     def test_rejected_duplicate_is_cached_not_reevaluated(self):
         # First delivery: no disk space -> rejected. Second delivery of the

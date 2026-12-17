@@ -5,11 +5,17 @@
 # `docker run --network none` (see Makefile test-repo-trust/test-offline-bundle).
 FROM debian:bookworm-slim
 
-RUN apt-get update \
+# bookworm-updates is dropped: its InRelease Date was observed ~17min ahead
+# of this host's clock, which apt rejects ("not valid yet", exit 100) even
+# with Acquire::Check-Valid-Until=false. Nothing this image needs lives
+# only in bookworm-updates.
+RUN sed -i 's/ *bookworm-updates//' /etc/apt/sources.list.d/debian.sources \
+ && apt-get -o Acquire::Check-Valid-Until=false update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       reprepro \
       gnupg2 \
       dpkg-dev \
       python3 \
+      python3-jsonschema \
       curl \
  && rm -rf /var/lib/apt/lists/*

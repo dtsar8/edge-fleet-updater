@@ -1,6 +1,6 @@
 IMAGE_REPO_TEST := edge-fleet-updater:repo-test
 
-.PHONY: test-contracts test-agent test-agent-mqtt lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
+.PHONY: test-contracts test-agent test-agent-mqtt test-rollback lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
 
 ## Validate docs/contracts examples against the JSON Schemas
 ## (needs: python3 + jsonschema — Debian/Ubuntu: apt install python3-jsonschema)
@@ -18,6 +18,12 @@ test-agent:
 ## Done status). Broker and network are always cleaned up afterwards.
 test-agent-mqtt:
 	bash scripts/test-agent-mqtt.sh
+
+## Real-install rollback proof: install demo 1.0.0, update to broken 1.1.0,
+## health check fails -> automatic rollback to 1.0.0 (fully offline, file:// repo).
+test-rollback:
+	docker build -f Dockerfile.repo-test -t $(IMAGE_REPO_TEST) .
+	docker run --rm --network none -v "$(CURDIR):/repo" -w /repo $(IMAGE_REPO_TEST) bash tests/rollback-lifecycle.sh
 
 ## Shellcheck every script (dockerized, no local install needed)
 lint:

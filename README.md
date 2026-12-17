@@ -52,13 +52,27 @@ space, deadline, production flag, single-flight, crash + reboot reconcile,
 verify-failure rollback) and a real-broker MQTT smoke test (`make test-agent-mqtt`:
 birth `Idle` → `Accepted..Done` → succeeded result, retained `Done` status).
 
-Planned stages: real install + health-check/rollback (2.4), operator CLI & fleet view (2.5).
+Stage 2.4 (done): a real apt executor (`agent/real_executor.py`, selected with
+`EDGE_FLEET_EXECUTOR=apt`; simulated remains the default) — real
+`apt-get update/install`, a post-install health check (`dpkg-query` version +
+configurable health command with timeout), and automatic rollback to the
+previous version on verification failure (`RolledBack`, or `Failed`/
+`ROLLBACK_FAILED` if the rollback itself fails). Proven by a real apt lifecycle
+test (`make test-rollback`, fully offline): install healthy 1.0.0, update to a
+broken 1.1.0 whose health check fails, and the agent rolls back to 1.0.0 —
+verified by the installed version and health marker afterwards, not just by the
+published status. Privilege model and the `reprepro` multi-version retention
+discovery (one distribution per version) are recorded in
+`docs/adr/0004-real-executor-and-rollback.md`.
+
+Planned stages: fleet simulator + staged rollout/operator CLI (2.5).
 
 ## Quick start (no hardware)
 
     make test-contracts     # validate contract examples against the JSON Schemas (needs python3-jsonschema)
     make test-agent         # device-agent core unit tests (dockerized python)
     make test-agent-mqtt    # real-broker MQTT smoke test (throwaway Mosquitto)
+    make test-rollback      # real apt install of broken 1.1.0 -> health-check fail -> rollback to 1.0.0
     make lint                # shellcheck every script (dockerized)
     make gitleaks            # scan for committed secrets (dockerized)
     make repo                # build the signed demo APT repo (fresh ephemeral GPG key)
@@ -74,7 +88,7 @@ Requirements: Docker. For `make test-contracts`: `python3` with the
 | Path | Contents |
 |---|---|
 | `docs/contracts/` | MQTT contract: JSON Schemas (`schemas/`), examples (`examples/`), state machine |
-| `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy, signed repo/offline delivery) |
+| `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy, signed repo/offline delivery, real executor/privilege model) |
 | `tools/` | Contract validation tooling |
 | `agent/` | Device agent: core state machine (`core.py`), MQTT transport (`mqtt_transport.py`), entry point (`main.py`) |
 | `units/` | systemd unit for the device agent |

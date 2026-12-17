@@ -1,10 +1,17 @@
 [Unit]
-Description=Edge Fleet Updater device agent (MQTT command handler, simulated executor at this stage)
+Description=Edge Fleet Updater device agent (MQTT command handler, executor selected by EDGE_FLEET_EXECUTOR, simulated by default)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
+# EDGE_FLEET_EXECUTOR=simulated (default): no real install, no extra privileges.
+# EDGE_FLEET_EXECUTOR=apt: performs REAL apt install/rollback. Requires a
+# narrowly-scoped privilege mechanism for ONLY: apt-get update/install/remove and
+# tee /etc/apt/sources.list.d/edge-fleet-updater.sources (e.g. a dedicated
+# sudoers drop-in allowing sudo -n for those commands, or a privileged helper).
+# TODO(stage hardening): provision and document the exact sudoers/polkit rule on
+# device images; do NOT broaden capabilities or run the whole service as root.
 ExecStart=/usr/bin/python3 -m agent.main
 WorkingDirectory=/usr/lib/edge-fleet-updater
 Environment=PYTHONPATH=/usr/lib/edge-fleet-updater
@@ -19,8 +26,10 @@ TimeoutStopSec=30s
 # this agent must reach the MQTT broker (outbound TCP). It therefore omits
 # PrivateNetwork=yes and IPAddressDeny=any and allows AF_INET/AF_INET6.
 # All other sandboxing mirrors units/edge-housekeeping.service in
-# edge-device-baseline. The real install executor (stage 2.4) will need a
-# separate privilege model; this stage 2.3 unit runs the SIMULATED executor.
+# edge-device-baseline. Simulated mode (default) needs no package-management
+# privileges. Apt mode performs REAL installs and requires a narrowly-scoped
+# sudoers/polkit rule or privileged helper (see ExecStart comment / TODO);
+# CapabilityBoundingSet stays empty and the service is not run as root.
 ProtectSystem=strict
 ProtectHome=read-only
 PrivateTmp=yes
@@ -30,7 +39,8 @@ LockPersonality=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes
-# Empty: the simulated agent does not need capabilities (dpkg-query needs no caps).
+# Empty: no Linux capabilities required. Apt mode uses a narrowly-scoped
+# sudoers/polkit/helper for the specific mutating commands (not capabilities).
 CapabilityBoundingSet=
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
