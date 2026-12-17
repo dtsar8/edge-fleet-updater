@@ -1,0 +1,15 @@
+# Test image for stage 2.2 (signed APT repo + offline delivery). Everything
+# needed is baked in at build time (the only point network is required);
+# the lifecycle scripts themselves only use localhost HTTP, local files and
+# already-installed tools, so they run correctly even under
+# `docker run --network none` (see Makefile test-repo-trust/test-offline-bundle).
+FROM debian:bookworm-slim
+
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      reprepro \
+      gnupg2 \
+      dpkg-dev \
+      python3 \
+      curl \
+ && rm -rf /var/lib/apt/lists/*

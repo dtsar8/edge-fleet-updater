@@ -16,3 +16,23 @@ jobs:
           sudo apt-get install -y python3-jsonschema
       - name: Validate examples against schemas
         run: make test-contracts
+
+  lint-and-secrets:
+    name: shellcheck + gitleaks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: make lint
+      - name: Gitleaks (no private keys committed)
+        run: make gitleaks
+
+  signed-repo:
+    name: signed APT repo + offline bundle (network none)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Repo trust lifecycle (correct key installs; wrong key / tampered .deb rejected)
+        run: make test-repo-trust
+      - name: Offline bundle lifecycle (install with --network none)
+        run: make test-offline-bundle

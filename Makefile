@@ -1,6 +1,40 @@
-.PHONY: test-contracts
+IMAGE_REPO_TEST := edge-fleet-updater:repo-test
+
+.PHONY: test-contracts lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
 
 ## Validate docs/contracts examples against the JSON Schemas
 ## (needs: python3 + jsonschema — Debian/Ubuntu: apt install python3-jsonschema)
 test-contracts:
 	python3 tools/validate_contracts.py
+
+## Shellcheck every script (dockerized, no local install needed)
+lint:
+	docker run --rm -v "$(CURDIR):/repo" -w /repo koalaman/shellcheck:stable scripts/*.sh tests/*.sh
+
+## Scan for committed secrets (DoD: no private keys in the repo)
+gitleaks:
+	docker run --rm -v "$(CURDIR):/repo" -w /repo zricethezav/gitleaks:latest detect --source . --no-git -v
+
+## Build the signed demo APT repo (fresh ephemeral GPG key every run)
+repo:
+	docker build -f Dockerfile.repo-test -t $(IMAGE_REPO_TEST) .
+	docker run --rm -v "$(CURDIR):/repo" -w /repo $(IMAGE_REPO_TEST) bash scripts/build-signed-repo.sh
+
+## Package the signed repo into a single offline-delivery bundle (needs: make repo)
+offline-bundle: repo
+	docker run --rm -v "$(CURDIR):/repo" -w /repo $(IMAGE_REPO_TEST) bash scripts/make-offline-bundle.sh
+
+## Build -> serve -> trust/reject lifecycle (correct key installs; wrong key
+## and a tampered .deb are both rejected). Runs fully offline (loopback only).
+test-repo-trust:
+	docker build -f Dockerfile.repo-test -t $(IMAGE_REPO_TEST) .
+	docker run --rm --network none -v "$(CURDIR):/repo" -w /repo $(IMAGE_REPO_TEST) bash tests/repo-trust-lifecycle.sh
+
+## Build the offline bundle, then install the demo package from it with
+## --network none (no network at all) in a separate container.
+test-offline-bundle: offline-bundle
+	docker run --rm --network none -v "$(CURDIR):/repo" -w /repo $(IMAGE_REPO_TEST) bash tests/offline-bundle-lifecycle.sh
+
+clean:
+	rm -rf dist
+	docker rmi -f $(IMAGE_REPO_TEST) 2>/dev/null || true

@@ -1,0 +1,11 @@
+Package: edge-fleet-demo-pkg
+Version: 1.0.0
+Section: admin
+Priority: optional
+Architecture: all
+Maintainer: Edge Fleet Maintainers <164738284+dtsar8@users.noreply.github.com>
+Description: Demo payload package for the edge-fleet-updater signed APT repo
+ Not a real deliverable. Exists only to exercise repo build, GPG signing,
+ client trust verification and offline-bundle delivery for stage 2.2 of
+ the edge-fleet-updater clean-room portfolio project. Carries no scripts
+ and no runtime behaviour of its own.

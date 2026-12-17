@@ -20,28 +20,48 @@ the fleet control plane on top of that baseline.
 
 ## Status
 
-Stage 2.1 (contract & ADR, in progress): MQTT topic design, JSON Schemas for
-command/status/result, QoS/retained/LWT decisions, update state machine, and
-the rollback strategy. Schemas and examples live under `docs/contracts/` and
-are validated in CI (`make test-contracts`).
+Stage 2.1 (done): MQTT topic design, JSON Schemas for command/status/result,
+QoS/retained/LWT decisions, update state machine, and the rollback strategy.
+Schemas and examples live under `docs/contracts/` and are validated in CI
+(`make test-contracts`).
 
-Planned stages: signed APT repo + offline delivery (2.2), device agent (2.3),
-operator CLI & fleet view (2.4+).
+Stage 2.2 (done): a GPG-signed demo APT repository (`reprepro`, ephemeral
+test-only key generated fresh on every build — never committed) and a signed
+offline-delivery bundle (USB/local mirror, air-gapped) with its own
+manifest + detached signature. Client trust is `Signed-By` (not the
+deprecated global `apt-key`): a correctly-signed repo installs, a repo
+signed by an untrusted key is rejected, and a `.deb` tampered with after
+signing fails its hash check — all exercised end to end, including the
+offline bundle installing under `--network none` (no network at all). See
+`docs/adr/0003-signed-repo-and-offline-delivery.md` for the trust-chain
+design and the key rotation/revocation procedure.
+
+Planned stages: device agent (2.3), operator CLI & fleet view (2.4+).
 
 ## Quick start (no hardware)
 
-    make test-contracts   # validate contract examples against the JSON Schemas (needs python3-jsonschema)
+    make test-contracts     # validate contract examples against the JSON Schemas (needs python3-jsonschema)
+    make lint                # shellcheck every script (dockerized)
+    make gitleaks            # scan for committed secrets (dockerized)
+    make repo                # build the signed demo APT repo (fresh ephemeral GPG key)
+    make offline-bundle      # package the signed repo into a USB/local-mirror bundle
+    make test-repo-trust     # install/reject lifecycle: correct key / wrong key / tampered .deb
+    make test-offline-bundle # install the offline bundle with --network none
 
-Requirements: `python3` with the `jsonschema` package
-(Debian/Ubuntu: `apt install python3-jsonschema`).
+Requirements: Docker. For `make test-contracts`: `python3` with the
+`jsonschema` package (Debian/Ubuntu: `apt install python3-jsonschema`).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `docs/contracts/` | MQTT contract: JSON Schemas (`schemas/`), examples (`examples/`), state machine |
-| `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy) |
+| `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy, signed repo/offline delivery) |
 | `tools/` | Contract validation tooling |
+| `repo/` | `reprepro` configuration template for the signed demo APT repo |
+| `demo-package/` | Minimal demo `.deb` source used to exercise the signed repo (not a real deliverable) |
+| `scripts/` | Repo-build and offline-bundle scripts (`build-signed-repo.sh`, `make-offline-bundle.sh`) |
+| `tests/` | Repo-trust and offline-bundle lifecycle tests |
 
 ## Licence
 

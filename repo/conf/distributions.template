@@ -1,0 +1,5 @@
+Codename: bookworm
+Architectures: amd64 arm64
+Components: main
+Description: edge-fleet-updater demo APT repository (clean-room, test-only signing key)
+SignWith: __KEYID__
