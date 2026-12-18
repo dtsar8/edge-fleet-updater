@@ -1,0 +1,28 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  sbom-release:
+    name: attach SBOM to release
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate SBOM with Syft
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Attach SBOM and notes to GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: sbom.spdx.json
+          generate_release_notes: true
+          body_path: CHANGELOG.md

@@ -78,6 +78,12 @@ and staged rollout controller into one CLI workflow
 It returns a final per-device snapshot plus rollout report and exits non-zero when a
 rollout stops early or any device is not `Done`.
 
+Security stage (done, roadmap 2.6): mutual TLS + per-device ACL on the
+test broker (`make test-mqtt-tls-acl`), SBOM (Syft) and Trivy scan in CI,
+and release SBOM attachment via `release.yml`. Threat model, IEC 62443
+zones/conduits, CRA mapping and the Secure Boot concept are in
+`docs/security.md`; decisions in ADR-0008.
+
 Stage 2.8 (done): campaign journal + resume/retry (`fleet/campaign.py`,
 `fleet/retry.py`). `CampaignJournal` is an append-only JSONL journal (atomic
 fsynced writes) recording each device's terminal outcome with its

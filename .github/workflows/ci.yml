@@ -46,6 +46,8 @@ jobs:
         run: make test-fleet-operator
       - name: Fleet campaign journal + retry policy
         run: make test-fleet-campaign
+      - name: MQTT mutual TLS + per-device ACL
+        run: make test-mqtt-tls-acl
 
   signed-repo:
     name: signed APT repo + offline delivery (network none)
@@ -56,3 +58,28 @@ jobs:
         run: make test-repo-trust
       - name: Offline bundle lifecycle (install with --network none)
         run: make test-offline-bundle
+
+  supply-chain:
+    name: SBOM (Syft) + vulnerability scan (Trivy)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate SBOM with Syft
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.spdx.json
+      - name: Scan repository with Trivy
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+          ignore-unfixed: true

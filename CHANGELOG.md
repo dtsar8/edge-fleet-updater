@@ -7,6 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Security stage (roadmap 2.6): MQTT mutual TLS + per-device ACL
+  (`tests/test_mqtt_tls_acl.py`, `scripts/test-mqtt-tls-acl.sh`, Makefile
+  target `test-mqtt-tls-acl`, CI step). Fresh test CA/client certs per run;
+  read isolation between devices, write isolation, no-cert rejection.
+  `docs/security.md` (STRIDE threat model, IEC 62443 zones/conduits, CRA
+  mapping, Secure Boot concept) and ADR-0008. CI supply-chain job generates
+  an SBOM with Syft and scans with Trivy; `release.yml` attaches the SBOM
+  to tagged releases.
 - Stage 2.8: campaign journal + resume/retry (`fleet/campaign.py`,
   `fleet/retry.py`). `CampaignJournal` is an append-only JSONL journal with
   atomic fsynced writes and an inspection CLI (`--list`/`--show`). `RetryPolicy`

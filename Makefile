@@ -1,6 +1,6 @@
 IMAGE_REPO_TEST := edge-fleet-updater:repo-test
 
-.PHONY: test-contracts test-agent test-agent-mqtt test-rollback test-fleet-rollout test-fleet-status test-fleet-operator test-fleet-campaign lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
+.PHONY: test-contracts test-agent test-agent-mqtt test-rollback test-fleet-rollout test-fleet-status test-fleet-operator test-fleet-campaign test-mqtt-tls-acl lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
 
 ## Validate docs/contracts examples against the JSON Schemas
 ## (needs: python3 + jsonschema — Debian/Ubuntu: apt install python3-jsonschema)
@@ -41,6 +41,10 @@ test-fleet-operator:
 ## Campaign journal + resume/retry (stage 2.8).
 test-fleet-campaign:
 	bash scripts/test-fleet-campaign.sh
+
+## MQTT mutual TLS + per-device ACL (security stage).
+test-mqtt-tls-acl:
+	bash scripts/test-mqtt-tls-acl.sh
 
 ## Shellcheck every script (dockerized, no local install needed)
 lint:
