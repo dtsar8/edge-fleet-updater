@@ -44,6 +44,8 @@ jobs:
         run: make test-fleet-status
       - name: Fleet operator (monitor + rollout combined)
         run: make test-fleet-operator
+      - name: Fleet campaign journal + retry policy
+        run: make test-fleet-campaign
 
   signed-repo:
     name: signed APT repo + offline delivery (network none)

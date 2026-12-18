@@ -15,11 +15,14 @@ import argparse
 import logging
 import threading
 import sys
+import uuid
 from dataclasses import dataclass
 from typing import Dict
 
 from fleet.status import FleetStatusMonitor, DeviceStatus
 from fleet.rollout import RolloutConfig, RolloutController, RolloutReport
+from fleet.campaign import CampaignJournal, CampaignRecord
+from fleet.retry import RetryPolicy, RETRYABLE_OUTCOMES
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +48,11 @@ class FleetOperator:
         password: str | None = None,
         live_print: bool = True,
         refresh_s: float = 2.0,
+        journal: CampaignJournal | None = None,
+        campaign_id: str | None = None,
+        resume: bool = False,
+        retry_failed: bool = False,
+        retry_policy: RetryPolicy | None = None,
     ) -> None:
         self.broker_host = broker_host
         self.broker_port = broker_port
@@ -54,8 +62,39 @@ class FleetOperator:
         self.password = password
         self.live_print = live_print
         self.refresh_s = refresh_s
+        self.journal = journal
+        self.campaign_id = campaign_id or uuid.uuid4().hex
+        self.resume = resume
+        self.retry_failed = retry_failed
+        self.retry_policy = retry_policy or RetryPolicy()
+
+    def _target_devices(self) -> list[str]:
+        """Select devices for this run from the journal (stage 2.8)."""
+        if self.journal is None:
+            return list(self.device_ids)
+        completed = self.journal.completed_devices(self.campaign_id)
+        last = self.journal.last_outcomes(self.campaign_id)
+        if self.resume:
+            return [d for d in self.device_ids if d not in completed]
+        if self.retry_failed:
+            return [d for d in self.device_ids
+                    if last.get(d) in RETRYABLE_OUTCOMES]
+        return list(self.device_ids)
 
     def run(self) -> OperatorResult:
+        # ── 0. Select target devices (journal resume / retry) ───────────────
+        target = self._target_devices()
+        if not target:
+            log.info("No devices to roll out for campaign %s", self.campaign_id)
+            empty = RolloutReport(
+                config=self.config,
+                total_devices=0,
+                waves=[],
+                stopped_early=False,
+                summary={"done": 0, "failed": 0, "rolled_back": 0, "timeout": 0, "pending": 0},
+            )
+            return OperatorResult(report=empty, final_status={}, success=True)
+
         # ── 1. Start FleetStatusMonitor ───────────────────────────────────────
         monitor = FleetStatusMonitor(
             self.broker_host,
@@ -67,7 +106,7 @@ class FleetOperator:
         monitor.start()
 
         # ── 2. Wait for all device_ids to appear in monitor (retained Idle status)
-        all_appeared = monitor.wait_devices(self.device_ids, timeout_s=15.0)
+        all_appeared = monitor.wait_devices(target, timeout_s=15.0)
         if not all_appeared:
             log.warning(
                 "Not all devices appeared in monitor within 15s (some may be offline)"
@@ -96,11 +135,25 @@ class FleetOperator:
         report = RolloutController(
             self.broker_host,
             self.broker_port,
-            self.device_ids,
+            target,
             self.config,
             username=self.username,
             password=self.password,
         ).run()
+
+        # ── 5. Append every device outcome to the campaign journal
+        if self.journal is not None:
+            for wave in report.waves:
+                for result in wave.results:
+                    attempt = self.journal.attempts(self.campaign_id).get(result.device_id, 0) + 1
+                    self.journal.append(CampaignRecord(
+                        campaign_id=self.campaign_id,
+                        device_id=result.device_id,
+                        correlation_id=result.correlation_id,
+                        attempt=attempt,
+                        outcome=result.outcome.value,
+                        error_code=result.error_code,
+                    ))
 
         # ── 6. Stop FleetStatusMonitor
         monitor.stop()
@@ -126,7 +179,7 @@ class FleetOperator:
         # ── 9. Return OperatorResult
         all_done = all(
             did in final_status and final_status[did].state == "Done"
-            for did in self.device_ids
+            for did in target
         )
         success = not report.stopped_early and all_done
         return OperatorResult(report=report, final_status=final_status, success=success)
@@ -189,6 +242,16 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         default=2.0,
         help="Live status refresh interval in seconds (default: 2.0)",
     )
+    p.add_argument("--journal", help="Path to the campaign JSONL journal")
+    p.add_argument("--campaign-id", help="Campaign ID (default: random uuid4 hex)")
+    p.add_argument("--resume", action="store_true",
+                   help="Skip devices already done in this campaign")
+    p.add_argument("--retry-failed", action="store_true",
+                   help="Retry only devices whose last outcome is failed/rolled_back/timeout")
+    p.add_argument("--max-attempts", type=int, default=2,
+                   help="Maximum attempts per device in a retry policy (default: 2)")
+    p.add_argument("--backoff", type=float, default=1.0,
+                   help="Backoff seconds between operator runs (default: 1.0)")
     return p
 
 
@@ -215,6 +278,13 @@ def main() -> None:
 
     live_print = not args.no_live
 
+    if (args.resume or args.retry_failed or args.campaign_id) and not args.journal:
+        p = _build_arg_parser()
+        p.error("--journal is required with --resume/--retry-failed/--campaign-id")
+
+    journal = CampaignJournal(args.journal) if args.journal else None
+    retry_policy = RetryPolicy(max_attempts=args.max_attempts, backoff_s=args.backoff)
+
     operator = FleetOperator(
         broker_host=args.broker,
         broker_port=args.port,
@@ -224,6 +294,11 @@ def main() -> None:
         password=None,
         live_print=live_print,
         refresh_s=args.refresh,
+        journal=journal,
+        campaign_id=args.campaign_id,
+        resume=args.resume,
+        retry_failed=args.retry_failed,
+        retry_policy=retry_policy,
     )
 
     result = operator.run()

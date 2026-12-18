@@ -78,6 +78,15 @@ and staged rollout controller into one CLI workflow
 It returns a final per-device snapshot plus rollout report and exits non-zero when a
 rollout stops early or any device is not `Done`.
 
+Stage 2.8 (done): campaign journal + resume/retry (`fleet/campaign.py`,
+`fleet/retry.py`). `CampaignJournal` is an append-only JSONL journal (atomic
+fsynced writes) recording each device's terminal outcome with its
+`correlation_id`; inspect it with `python3 -m fleet.campaign --journal PATH
+[--list|--show CAMPAIGN_ID]`. `FleetOperator` gains `--campaign-id/--journal/
+--resume/--retry-failed/--max-attempts/--backoff`: `--resume` skips devices
+already Done, `--retry-failed` retries only failed/rolled_back/timeout devices,
+and every outcome is appended to the journal. ADR-0007.
+
 Stage 2.4 (done): a real apt executor (`agent/real_executor.py`, selected with
 `EDGE_FLEET_EXECUTOR=apt`; simulated remains the default) — real
 `apt-get update/install`, a post-install health check (`dpkg-query` version +

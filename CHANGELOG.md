@@ -7,6 +7,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Stage 2.8: campaign journal + resume/retry (`fleet/campaign.py`,
+  `fleet/retry.py`). `CampaignJournal` is an append-only JSONL journal with
+  atomic fsynced writes and an inspection CLI (`--list`/`--show`). `RetryPolicy`
+  bounds retry attempts; only `failed`/`rolled_back`/`timeout` are retryable.
+  `FleetOperator` gains `--campaign-id`/`--journal`/`--resume`/`--retry-failed`/
+  `--max-attempts`/`--backoff`; resume skips devices already Done, retry targets
+  only retryable outcomes, and every device result is journaled with its
+  correlation_id. Tests: `tests/test_fleet_campaign.py` (9 tests),
+  `scripts/test-fleet-campaign.sh`, Makefile target and CI step. ADR-0007.
 - Stage 2.7: fleet operator (`fleet/operator.py`). `FleetOperator` combines
   `FleetStatusMonitor` (ADR-0006) and `RolloutController` (ADR-0005): waits for
   device snapshot, runs staged rollout, returns
