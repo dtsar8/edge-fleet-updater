@@ -287,6 +287,8 @@ class FleetStatusMonitor:
         *current* status's ``correlation_id`` – this prevents a stale result
         from overwriting a newer operation.
         """
+        if self._requested_device_ids is not None and device_id not in self._requested_device_ids:
+            return
         try:
             payload = json.loads(payload_bytes.decode("utf-8"))
         except Exception as exc:

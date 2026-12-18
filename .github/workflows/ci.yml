@@ -42,6 +42,8 @@ jobs:
         run: make test-fleet-rollout
       - name: Fleet status monitor (snapshot, wait_devices, rollout capture)
         run: make test-fleet-status
+      - name: Fleet operator (monitor + rollout combined)
+        run: make test-fleet-operator
 
   signed-repo:
     name: signed APT repo + offline delivery (network none)

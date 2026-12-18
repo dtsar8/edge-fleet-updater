@@ -63,6 +63,21 @@ paho reconnect before `disconnect()` so daemon threads don't contaminate the nex
 test's broker; `RolloutController` must wait for SUBACK before publishing commands
 so no result is missed. See `docs/adr/0005-staged-rollout.md`.
 
+Stage 2.6 (done): live fleet status monitor (`fleet/status.py`). `FleetStatusMonitor`
+subscribes to retained `fleet/v1/+/status` and `fleet/v1/+/result` via a single paho
+client, maintaining an in-memory snapshot (`dict[device_id, DeviceStatus]`) under a
+`threading.Condition`. Provides `snapshot()`, `watch(callback)`, `wait_devices()`, and
+`print_table()` (ANSI colour for TTY). CLI mode: `python3 -m fleet.status --broker …
+[--once|--json|watch]`. Bug fixed: `_handle_status`/`_handle_result` must filter by
+requested device IDs to prevent retained messages from co-tenant tests polluting the
+snapshot. ADR-0006.
+
+Stage 2.7 (done): fleet operator (`fleet/operator.py`) combines the status monitor
+and staged rollout controller into one CLI workflow
+(`python3 -m fleet.operator --package ... --version ... --source-url ... --devices ...`).
+It returns a final per-device snapshot plus rollout report and exits non-zero when a
+rollout stops early or any device is not `Done`.
+
 Stage 2.4 (done): a real apt executor (`agent/real_executor.py`, selected with
 `EDGE_FLEET_EXECUTOR=apt`; simulated remains the default) — real
 `apt-get update/install`, a post-install health check (`dpkg-query` version +

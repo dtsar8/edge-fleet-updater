@@ -7,6 +7,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Stage 2.7: fleet operator (`fleet/operator.py`). `FleetOperator` combines
+  `FleetStatusMonitor` (ADR-0006) and `RolloutController` (ADR-0005): waits for
+  device snapshot, runs staged rollout, returns
+  `OperatorResult(report, final_status, success)`. CLI supports `--devices` list
+  or `@file`, `--waves/--error-threshold/--result-timeout`, and `--no-live` for
+  non-interactive runs. Exit code 0 on full success, 1 if rollout stopped early
+  or any device not `Done`.
+- Stage 2.6: fleet status monitor (`fleet/status.py`). `FleetStatusMonitor`
+  subscribes `fleet/v1/+/status` (retained, QoS 1) and `fleet/v1/+/result`
+  (QoS 1) via a single paho client; maintains `dict[device_id, DeviceStatus]`
+  under `threading.Lock+Condition`. Optional `device_ids` filter prevents
+  retained messages from co-tenant tests polluting the snapshot.
+  Result messages update `error_code` only when `correlation_id` matches the
+  current status's correlation_id (stale-overwrite guard). Public API:
+  `snapshot()`, `watch()`, `wait_devices()`, `print_table()` (ANSI colour for
+  TTY), context manager, CLI with `--once`/`--json`/watch mode. Bug fixed before
+  commit: `_handle_status` must filter by `_requested_device_ids`. ADR-0006.
 - Stage 2.5: fleet simulator + staged rollout CLI (`fleet/simulator.py`,
   `fleet/rollout.py`). `FleetSimulator` spins up N in-process virtual devices
   sharing one Mosquitto broker; `RolloutController` publishes update commands in
