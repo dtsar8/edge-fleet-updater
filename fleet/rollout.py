@@ -511,13 +511,14 @@ if __name__ == "__main__":
     p.add_argument("--wave-pause", type=float, default=5.0)
     p.add_argument("--result-timeout", type=float, default=120.0)
     p.add_argument("--source-type", default="apt")
+    p.add_argument("--repository-url", default=None, help="APT repository URL (required by the update-command schema for apt)")
     args = p.parse_args()
 
     device_ids = _parse_devices_arg(args.devices)
     cfg = RolloutConfig(
         package=args.package,
         version=args.version,
-        source={"type": args.source_type},
+        source={"type": args.source_type, **({"repository_url": args.repository_url} if args.repository_url else {})},
         waves=[float(w) for w in args.waves.split(",")],
         error_threshold=args.error_threshold,
         wave_pause_s=args.wave_pause,

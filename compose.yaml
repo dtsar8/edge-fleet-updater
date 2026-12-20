@@ -1,0 +1,56 @@
+# Demo fleet on a laptop: Mosquitto broker, 10 simulated devices, one staged rollout.
+# Run with `make demo`. Demo only: the broker allows anonymous clients (see tests/mosquitto.conf).
+# The rollout service exits when the rollout finishes; --exit-code-from stops the other services.
+name: edge-fleet-demo
+
+x-python: &python
+  image: python:3.12-slim
+  working_dir: /repo
+  volumes:
+    - ./:/repo:ro
+  networks: [fleet]
+  environment:
+    PYTHONUNBUFFERED: "1"
+    PYTHONPATH: /repo
+
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    networks: [fleet]
+    volumes:
+      - ./tests/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-h", "127.0.0.1", "-p", "1883", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  simulator:
+    <<: *python
+    depends_on:
+      broker:
+        condition: service_healthy
+    command:
+      - bash
+      - -c
+      - pip install -q paho-mqtt jsonschema && python3 demo/run_simulator.py
+
+  rollout:
+    <<: *python
+    depends_on:
+      simulator:
+        condition: service_started
+    command:
+      - bash
+      - -c
+      - >
+        pip install -q paho-mqtt jsonschema &&
+        sleep 15 &&
+        python3 -m fleet.rollout --broker broker --port 1883
+        --devices edge-sim-01,edge-sim-02,edge-sim-03,edge-sim-04,edge-sim-05,edge-sim-06,edge-sim-07,edge-sim-08,edge-sim-09,edge-sim-10
+        --package edge-fleet-demo-pkg --version 1.1.0 --repository-url http://repo.example.internal/ubuntu
+        --waves 0.1,0.5,1.0 --error-threshold 0.20 --wave-pause 2 --result-timeout 60
+
+networks:
+  fleet:
+    driver: bridge

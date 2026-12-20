@@ -1,6 +1,6 @@
 IMAGE_REPO_TEST := edge-fleet-updater:repo-test
 
-.PHONY: test-contracts test-agent test-agent-mqtt test-rollback test-fleet-rollout test-fleet-status test-fleet-operator test-fleet-campaign test-mqtt-tls-acl lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
+.PHONY: demo test-contracts test-agent test-agent-mqtt test-rollback test-fleet-rollout test-fleet-status test-fleet-operator test-fleet-campaign test-mqtt-tls-acl lint gitleaks repo offline-bundle test-repo-trust test-offline-bundle clean
 
 ## Validate docs/contracts examples against the JSON Schemas
 ## (needs: python3 + jsonschema — Debian/Ubuntu: apt install python3-jsonschema)
@@ -77,3 +77,8 @@ test-offline-bundle: offline-bundle
 clean:
 	rm -rf dist
 	docker rmi -f $(IMAGE_REPO_TEST) 2>/dev/null || true
+
+## Demo: broker + 10 simulated devices + one staged rollout (compose.yaml, exits with the rollout).
+demo:
+	docker compose -f compose.yaml up --abort-on-container-exit --exit-code-from rollout
+	docker compose -f compose.yaml down -v
