@@ -107,6 +107,10 @@ def main() -> None:
     print("birth Idle status received: confirmed")
 
     cmd = json.loads((ROOT / "docs" / "contracts" / "examples" / "update-command.valid.json").read_text())
+    # The example's deadline_at is a fixed date; a past deadline is correctly rejected by the agent.
+    # Move it one hour ahead so the smoke test does not expire with the calendar.
+    from datetime import datetime, timedelta, timezone
+    cmd["target"]["deadline_at"] = (datetime.now(timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     operator.publish(
         f"fleet/v1/{DEVICE_ID}/cmd/update", json.dumps(cmd), qos=1, retain=False
     ).wait_for_publish(timeout=5)

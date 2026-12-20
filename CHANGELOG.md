@@ -7,6 +7,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Demo: `make demo` runs a broker, 10 simulated devices and one staged rollout with
+  `compose.yaml`; `docs/demo/fleet-demo.cast` is an asciinema recording of it.
+  `fleet/rollout.py` gains `--repository-url` (required for apt sources by the
+  update-command schema).
+
+### Fixed
+
+- MQTT integration smoke test no longer depends on a calendar date: the example
+  command's fixed `deadline_at` had passed and the agent correctly rejected it.
+  The test now sets the deadline one hour ahead.
+
 - Security stage (roadmap 2.6): MQTT mutual TLS + per-device ACL
   (`tests/test_mqtt_tls_acl.py`, `scripts/test-mqtt-tls-acl.sh`, Makefile
   target `test-mqtt-tls-acl`, CI step). Fresh test CA/client certs per run;
