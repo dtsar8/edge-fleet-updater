@@ -47,7 +47,7 @@ services:
         pip install -q paho-mqtt jsonschema &&
         sleep 15 &&
         python3 -m fleet.rollout --broker broker --port 1883
-        --devices edge-sim-01,edge-sim-02,edge-sim-03,edge-sim-04,edge-sim-05,edge-sim-06,edge-sim-07,edge-sim-08,edge-sim-09,edge-sim-10
+        --devices edge-sim-00,edge-sim-01,edge-sim-02,edge-sim-03,edge-sim-04,edge-sim-05,edge-sim-06,edge-sim-07,edge-sim-08,edge-sim-09
         --package edge-fleet-demo-pkg --version 1.1.0 --repository-url http://repo.example.internal/ubuntu
         --waves 0.1,0.5,1.0 --error-threshold 0.20 --wave-pause 2 --result-timeout 60
 
