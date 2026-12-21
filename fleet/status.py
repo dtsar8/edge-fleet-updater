@@ -149,7 +149,7 @@ class FleetStatusMonitor:
         if self._running:
             return
         self._running = True
-        client = mqtt.Client()
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         if self._username:
             client.username_pw_set(self._username, self._password or None)
         client.on_connect = self._on_connect

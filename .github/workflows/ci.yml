@@ -83,3 +83,12 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: '0'
           ignore-unfixed: true
+
+  fleet-demo:
+    name: one-command demo (broker + 10 simulated devices + staged rollout)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: make demo (exit code comes from the rollout)
+        run: make demo

@@ -193,12 +193,13 @@ class RolloutController:
         self._connected = threading.Event()
         self._subscribed = threading.Event()  # set when broker confirms the result subscription
 
-    def _on_connect(self, client: mqtt.Client, userdata: Any, flags: Any, rc: int, properties: Any = None) -> None:
-        if rc == 0:
+    def _on_connect(self, client: mqtt.Client, userdata: Any, flags: Any, reason_code: Any, properties: Any = None) -> None:
+        # paho 2.x passes a ReasonCode; it compares equal to 0 on success.
+        if reason_code == 0:
             logger.info("Connected to MQTT broker %s:%s", self.broker_host, self.broker_port)
             self._connected.set()
         else:
-            logger.error("MQTT connect failed with rc=%s", rc)
+            logger.error("MQTT connect failed with reason=%s", reason_code)
 
     def _on_subscribe(self, client: mqtt.Client, userdata: Any, mid: int, *args: Any) -> None:
         logger.info("Subscription confirmed (mid=%s)", mid)
@@ -326,7 +327,7 @@ class RolloutController:
         for i, w in enumerate(waves):
             logger.info("  wave %d: %d devices", i, len(w))
 
-        client = mqtt.Client(client_id=f"rollout-{uuid.uuid4()}", protocol=mqtt.MQTTv311)
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"rollout-{uuid.uuid4()}", protocol=mqtt.MQTTv311)
         client.on_connect = self._on_connect
         client.on_subscribe = self._on_subscribe
         client.on_message = self._on_message

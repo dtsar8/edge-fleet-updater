@@ -12,6 +12,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `fleet/rollout.py` gains `--repository-url` (required for apt sources by the
   update-command schema).
 
+### Changed
+
+- fleet clients (status monitor, rollout controller, TLS tests) use the paho
+  Callback API version 2; the deprecated version-1 warnings are gone.
+- CI runs `make demo` in its own job, so the demo cannot break unnoticed.
+
 ### Fixed
 
 - MQTT integration smoke test no longer depends on a calendar date: the example

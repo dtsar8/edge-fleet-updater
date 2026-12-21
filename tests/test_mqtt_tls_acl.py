@@ -38,7 +38,7 @@ class TlsClient:
         self.rc: int | None = None
         self.subacks: list[int] = []
         self.messages: list[tuple[str, bytes]] = []
-        self._client = mqtt.Client(client_id=client_id, protocol=mqtt.MQTTv311)
+        self._client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id, protocol=mqtt.MQTTv311)
         self._client.on_connect = self._on_connect
         self._client.on_subscribe = self._on_subscribe
         self._client.on_message = self._on_message
@@ -47,16 +47,15 @@ class TlsClient:
             certfile=str(CERTS / f"{cert_name}.crt") if cert_name else None,
             keyfile=str(CERTS / f"{cert_name}.key") if cert_name else None,
             cert_reqs=ssl.CERT_REQUIRED,
-            tls_version=ssl.PROTOCOL_TLSv1_2,
         )
 
     def _on_connect(self, client, userdata, flags, rc, properties=None):
-        self.rc = int(rc)
+        self.rc = 0 if rc == 0 else 1
         if self.rc == 0:
             self.connected.set()
 
     def _on_subscribe(self, client, userdata, mid, granted_qos, properties=None):
-        self.subacks.extend(int(q) for q in granted_qos)
+        self.subacks.extend(int(getattr(q, "value", q)) for q in granted_qos)
 
     def _on_message(self, client, userdata, msg):
         self.messages.append((msg.topic, msg.payload))
