@@ -114,6 +114,8 @@ Planned stages: fleet simulator + staged rollout/operator CLI (2.5).
 
 Starts a Mosquitto broker, 10 simulated devices and one staged rollout (10 % canary, then 50 %, then 100 %) with `docker compose`. The rollout prints a per-device table and exits when it finishes; the other services are stopped. Recording: `docs/demo/fleet-demo.cast` (play with `asciinema play docs/demo/fleet-demo.cast`). The demo broker allows anonymous clients: it is for laptops only.
 
+Selected results and methods: [docs/HIGHLIGHTS.md](docs/HIGHLIGHTS.md).
+
 ## Quick start (no hardware)
 
     make test-contracts     # validate contract examples against the JSON Schemas (needs python3-jsonschema)
