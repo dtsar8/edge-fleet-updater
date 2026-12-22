@@ -108,6 +108,10 @@ discovery (one distribution per version) are recorded in
 
 Planned stages: fleet simulator + staged rollout/operator CLI (2.5).
 
+Achieved results: staged rollout demo completes 10/10 devices (`make demo`, recorded in
+`docs/demo/fleet-demo.cast`); CI runs six jobs including the demo gate, SBOM generation
+(Syft) and vulnerability scanning (Trivy); release `v1.0.0` carries the SBOM artifact.
+
 ## Demo (no hardware, one command)
 
     make demo
