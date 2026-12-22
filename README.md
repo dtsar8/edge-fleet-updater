@@ -139,6 +139,8 @@ Requirements: Docker. For `make test-contracts`: `python3` with the
 | `docs/adr/` | Architecture Decision Records (topics/QoS/retained, rollback strategy, signed repo/offline delivery, real executor/privilege model) |
 | `tools/` | Contract validation tooling |
 | `agent/` | Device agent: core state machine (`core.py`), MQTT transport (`mqtt_transport.py`), entry point (`main.py`) |
+| `fleet/` | Fleet simulator, staged rollout controller, status monitor, operator CLI, campaign journal and retry policy |
+| `demo/` + `compose.yaml` | One-command demo (`make demo`): broker, 10 simulated devices, staged rollout |
 | `units/` | systemd unit for the device agent |
 | `config/` | Example agent configuration (`edge-fleet-agent.conf`, installed as `/etc/edge-fleet-updater/agent.conf`) |
 | `repo/` | `reprepro` configuration template for the signed demo APT repo |
